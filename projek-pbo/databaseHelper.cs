@@ -26,7 +26,7 @@ namespace projek_pbo
                     var tipe = nama switch
                     {
                         "@tenaga" or "@hari" => NpgsqlTypes.NpgsqlDbType.Integer,
-                        "@tangki" or "@debit" or "@berat" or "@pipa" => NpgsqlTypes.NpgsqlDbType.Numeric,
+                        "@tangki" or "@debit" or "@berat" or "@pipa" or "@diterima" => NpgsqlTypes.NpgsqlDbType.Numeric,
                         _ => NpgsqlTypes.NpgsqlDbType.Text
                     };
                     cmd.Parameters.Add(nama, tipe).Value = DBNull.Value;

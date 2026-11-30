@@ -6,8 +6,10 @@ namespace projek_pbo.repository
     {
         List<Penyewa> AmbilPenyewa();
         List<AlatPertanian> AmbilAlatTersedia();
-        List<RingkasanSewa> AmbilRiwayat(string cari);
-        int SimpanSewaDanPembayaran(Penyewaan sewa, Pembayaran bayar);
+        List<Penyewaan> AmbilRiwayat(string cari);
+        int SimpanSewaDanPembayaran(Penyewaan sewa);
+        Penyewaan? AmbilSewa(int id);
+        void UbahStatusPembayaran(Pembayaran pembayaran);
         List<Penyewaan> AmbilSewaAktif(string namaPenyewa);
         List<Penyewaan> AmbilTerakhir(int jumlah);
         int HitungAktif();

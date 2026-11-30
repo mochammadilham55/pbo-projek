@@ -12,9 +12,11 @@ namespace projek_pbo.model
         public DateTime TanggalMulai { get; }
         public DateTime TanggalRencanaKembali { get; }
         public StatusSewa Status { get; private set; }
+        public Pembayaran? Pembayaran { get; private set; }
 
         public Penyewaan(int id, Penyewa penyewa, AlatPertanian alat, decimal tarifPerHari,
-            DateTime tanggalMulai, DateTime tanggalRencanaKembali, StatusSewa status)
+            DateTime tanggalMulai, DateTime tanggalRencanaKembali, StatusSewa status,
+            Pembayaran? pembayaran = null)
         {
             if (tanggalRencanaKembali.Date <= tanggalMulai.Date)
                 throw new ArgumentException("Tanggal rencana kembali harus setelah tanggal mulai.");
@@ -28,6 +30,7 @@ namespace projek_pbo.model
             TanggalMulai = tanggalMulai.Date;
             TanggalRencanaKembali = tanggalRencanaKembali.Date;
             Status = status;
+            Pembayaran = pembayaran;
         }
 
         public int Durasi => (TanggalRencanaKembali - TanggalMulai).Days;
@@ -51,6 +54,19 @@ namespace projek_pbo.model
         public int HitungHariTerlambat(DateTime tanggalKembali)
         {
             return Math.Max(0, (tanggalKembali.Date - TanggalRencanaKembali).Days);
+        }
+
+        // Komposisi: pembayaran hanya dibuat oleh penyewaannya, dengan nominal sebesar total biaya sewa.
+        public void BuatPembayaran(string metode, DateTime tanggal, decimal jumlahDiterima,
+            string bankTujuan, string noReferensi)
+        {
+            if (Pembayaran != null)
+                throw new InvalidOperationException("Penyewaan ini sudah memiliki pembayaran.");
+
+            Pembayaran pembayaran = Pembayaran.Buat(metode, HitungTotalBiaya(), tanggal,
+                jumlahDiterima, bankTujuan, noReferensi);
+            pembayaran.Proses();
+            Pembayaran = pembayaran;
         }
 
         public void Selesaikan()

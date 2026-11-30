@@ -44,6 +44,7 @@ namespace projek_pbo.controller
                 if (adaKerusakan)
                     TambahDendaKerusakan(pengembalian, nominalKerusakan, keteranganKerusakan);
 
+                pengembalian.Proses();
                 pengembalianRepository.Simpan(pengembalian);
 
                 return $"Pengembalian {sewa.Alat.Kode} oleh {sewa.Penyewa.Nama} berhasil diproses.\n" +

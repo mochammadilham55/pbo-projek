@@ -64,6 +64,8 @@ namespace projek_pbo.controller
                 PastikanAdmin();
                 AlatPertanian alat = alatRepository.Cari(input.Kode)
                     ?? throw new InvalidOperationException("Alat tidak ditemukan. Pilih alat dari tabel terlebih dahulu.");
+                if (alat.Status == StatusAlat.Disewa)
+                    throw new InvalidOperationException("Alat yang sedang disewa tidak dapat diubah.");
                 if (alat.Jenis != input.Jenis)
                     throw new InvalidOperationException("Jenis alat tidak dapat diubah.");
 
@@ -87,6 +89,11 @@ namespace projek_pbo.controller
                         input.BahanBakar,
                         KeDesimal(input.DiameterPipaInci, "Diameter pipa"));
                 }
+
+                if (alat.Kondisi == KondisiAlat.PerluServis && alat.Status == StatusAlat.Tersedia)
+                    alat.TandaiRusak();
+                else if (alat.Kondisi != KondisiAlat.PerluServis && alat.Status == StatusAlat.Rusak)
+                    alat.Perbaiki();
 
                 alatRepository.Ubah(alat);
                 return $"Data alat {alat.Kode} berhasil diubah.";

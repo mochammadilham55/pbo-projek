@@ -12,7 +12,8 @@ namespace projek_pbo.repository
             databaseHelper.JalankanTransaksi((conn, tx) =>
             {
                 using var kunci = databaseHelper.BuatCommand(conn, tx,
-                    "UPDATE penyewaan SET status = 'Selesai' WHERE id = @id AND status = 'Aktif'", ("@id", sewa.Id));
+                    "UPDATE penyewaan SET status = @status WHERE id = @id AND status = 'Aktif'",
+                    ("@status", sewa.Status.ToString()), ("@id", sewa.Id));
                 if (kunci.ExecuteNonQuery() != 1)
                     throw new InvalidOperationException("Penyewaan sudah tidak aktif. Muat ulang data.");
                 int idPengembalian = (int)databaseHelper.BuatCommand(conn, tx,
@@ -36,8 +37,9 @@ namespace projek_pbo.repository
 
 
                 using var alat = databaseHelper.BuatCommand(conn, tx,
-                    "UPDATE alat SET status = @status, kondisi = CASE WHEN @status = 'Rusak' THEN 'PerluServis' ELSE kondisi END WHERE kode = @kode AND status = 'Disewa'",
-                    ("@status", pengembalian.AdaKerusakan ? "Rusak" : "Tersedia"),
+                    "UPDATE alat SET status = @status, kondisi = @kondisi WHERE kode = @kode AND status = 'Disewa'",
+                    ("@status", sewa.Alat.Status.ToString()),
+                    ("@kondisi", sewa.Alat.Kondisi.ToString()),
                     ("@kode", sewa.Alat.Kode));
                 if (alat.ExecuteNonQuery() != 1)
                     throw new InvalidOperationException("Status alat telah berubah. Muat ulang data.");

@@ -14,19 +14,19 @@ namespace projek_pbo.model
     public abstract class Laporan
     {
         public string Judul { get; }
-        public DateTime Awal { get; }
-        public DateTime Akhir { get; }
+        public DateTime TanggalAwal { get; }
+        public DateTime TanggalAkhir { get; }
 
         protected Laporan(string judul, DateTime awal, DateTime akhir)
         {
             if (akhir.Date < awal.Date)
                 throw new ArgumentException("Periode akhir tidak boleh sebelum periode awal");
             Judul = judul;
-            Awal = awal.Date;
-            Akhir = akhir.Date;
+            TanggalAwal = awal.Date;
+            TanggalAkhir = akhir.Date;
         }
 
-        public string Periode => $"{Awal:dd/MM/yyyy} - {Akhir:dd/MM/yyyy}";
+        public string Periode => $"{TanggalAwal:dd/MM/yyyy} - {TanggalAkhir:dd/MM/yyyy}";
 
         //Polymorphism: setiap jenis laporan menyusun kolom, baris, dan total dengan caranya sendeeiri.
         public abstract HasilLaporan BuatLaporan();

@@ -4,7 +4,7 @@ using System.Text;
 
 namespace projek_pbo.model
 {
-    class LaporanPendapatan : Laporan
+    public class LaporanPendapatan : Laporan
     {
         private readonly IReadOnlyList<DataPendapatan> data;
 

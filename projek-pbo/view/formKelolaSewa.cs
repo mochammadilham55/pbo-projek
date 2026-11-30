@@ -289,8 +289,19 @@ namespace projek_pbo.view
             menuTabel.Items.Add("Cari penyewa / alat...", null, (_, _) => CariRiwayat());
             menuTabel.Items.Add("Tampilkan semua", null, (_, _) => MuatRiwayat());
             menuTabel.Items.Add("Muat ulang alat dan transaksi", null, (_, _) => MuatData());
+            var menuVerifikasi = menuTabel.Items.Add("Verifikasi pembayaran transfer", null, (_, _) => VerifikasiPembayaran());
+            menuTabel.Opening += (_, _) => menuVerifikasi.Enabled =
+                BarisTerpilih()?.Pembayaran?.Status == StatusPembayaran.MenungguVerifikasi;
+            riwayat.CellMouseDown += (_, e) =>
+            {
+                if (e.Button == MouseButtons.Right && e.RowIndex >= 0)
+                {
+                    riwayat.ClearSelection();
+                    riwayat.Rows[e.RowIndex].Selected = true;
+                }
+            };
             riwayat.ContextMenuStrip = menuTabel;
-            tips.SetToolTip(judulDaftar, "Klik kanan tabel untuk mencari atau memuat ulang.");
+            tips.SetToolTip(judulDaftar, "Klik kanan tabel untuk mencari, memuat ulang, atau memverifikasi transfer.");
             KeyPreview = true;
             KeyDown += (_, e) =>
             {
@@ -409,17 +420,36 @@ namespace projek_pbo.view
             try
             {
                 riwayat.Rows.Clear();
-                foreach (var item in controller.AmbilRiwayat(cari))
+                foreach (Penyewaan s in controller.AmbilRiwayat(cari))
                 {
-                    var s = item.Sewa;
                     decimal tagihan = s.HitungTotalBiaya();
                     int i = riwayat.Rows.Add(s.Penyewa.Nama, s.Alat.Kode, Tampilan.Tanggal(s.TanggalMulai),
-                        Tampilan.Tanggal(s.TanggalRencanaKembali), Tampilan.Rupiah(tagihan), item.Dibayar >= tagihan ? "Lunas" : "Belum lunas");
-                    riwayat.Rows[i].Cells[5].ToolTipText = "Metode: " + item.Metode + " | Dibayar: " + Tampilan.Rupiah(item.Dibayar) + " | Sewa: " + s.Status;
+                        Tampilan.Tanggal(s.TanggalRencanaKembali), Tampilan.Rupiah(tagihan), TeksStatus(s.Pembayaran));
+                    riwayat.Rows[i].Tag = s;
+                    riwayat.Rows[i].Cells[5].ToolTipText = "Metode: " + (s.Pembayaran?.Metode ?? "-") + " | Nominal: " + Tampilan.Rupiah(s.Pembayaran?.Nominal ?? 0) + " | Sewa: " + s.Status;
                 }
                 riwayat.ClearSelection();
             }
             catch (Exception ex) { Tampilan.Error(ex); }
+        }
+
+        private static string TeksStatus(Pembayaran? pembayaran) => pembayaran?.Status switch
+        {
+            StatusPembayaran.Lunas => "Lunas",
+            StatusPembayaran.MenungguVerifikasi => "Menunggu verifikasi",
+            _ => "Belum lunas"
+        };
+
+        private Penyewaan? BarisTerpilih() =>
+            riwayat.SelectedRows.Count > 0 ? riwayat.SelectedRows[0].Tag as Penyewaan : null;
+
+        private void VerifikasiPembayaran()
+        {
+            if (BarisTerpilih() is not Penyewaan sewa || sewa.Pembayaran == null) return;
+            if (!Tampilan.Konfirmasi("Uang transfer " + Tampilan.Rupiah(sewa.Pembayaran.Nominal) + " dari " +
+                sewa.Penyewa.Nama + " sudah masuk?")) return;
+            Tampilan.TampilkanHasil(controller.CatatPembayaran(sewa.Id));
+            MuatRiwayat();
         }
 
         private void Perbarui()
@@ -453,7 +483,9 @@ namespace projek_pbo.view
                 if (alat.SelectedItem is not PilihanAlat pilihan) return;
                 var penyewa = nama.SelectedItem is PilihanPenyewa p && nama.Text == p.ToString()
                     ? p.Data : new Penyewa(0, nama.Text, telepon.Text, alamat.Text);
-                if (!Tampilan.Konfirmasi("Simpan transaksi dan pembayaran lunas? Pastikan pembayaran sudah diterima.")) return;
+                if (!Tampilan.Konfirmasi(metode.Text == PembayaranTunai.NamaMetode
+                    ? "Simpan transaksi? Pastikan uang tunai sudah diterima."
+                    : "Simpan transaksi? Pembayaran transfer akan menunggu verifikasi.")) return;
                 var hasil = controller.BuatSewa(penyewa, pilihan.Data, mulai.Value.Date, kembali.Value.Date,
                     metode.Text, diterima.Value, bank.Text, referensi.Text);
                 Tampilan.TampilkanHasil(hasil);

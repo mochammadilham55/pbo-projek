@@ -11,10 +11,11 @@ namespace projek_pbo.repository
             "SELECT a.*, " +
             "       s.id AS sewa_id, s.tarif_per_hari AS sewa_tarif, s.tanggal_mulai, " +
             "       s.tanggal_rencana_kembali, s.status AS sewa_status, " +
-            "       p.id AS penyewa_id, p.nama AS penyewa_nama, p.no_telepon, p.alamat " +
+            "       p.id AS penyewa_id, p.nama AS penyewa_nama, p.no_telepon, p.alamat, b.* " +
             "FROM penyewaan s " +
             "JOIN penyewa p ON p.id = s.penyewa_id " +
-            "JOIN alat a ON a.kode = s.alat_kode ";
+            "JOIN alat a ON a.kode = s.alat_kode " +
+            "LEFT JOIN LATERAL (" + SqlPembayaran + "WHERE penyewaan_id = s.id ORDER BY id DESC LIMIT 1) b ON TRUE ";
 
         private static Penyewaan Petakan(NpgsqlDataReader r)
         {
@@ -31,7 +32,44 @@ namespace projek_pbo.repository
                 (decimal)r["sewa_tarif"],
                 r.GetFieldValue<DateTime>(r.GetOrdinal("tanggal_mulai")),
                 r.GetFieldValue<DateTime>(r.GetOrdinal("tanggal_rencana_kembali")),
-                Enum.Parse<StatusSewa>((string)r["sewa_status"]));
+                Enum.Parse<StatusSewa>((string)r["sewa_status"]),
+                r["bayar_id"] is DBNull ? null : PetakanPembayaran(r));
+        }
+
+        private const string SqlPembayaran =
+            "SELECT id AS bayar_id, metode AS bayar_metode, nominal AS bayar_nominal, tanggal AS bayar_tanggal, " +
+            "status AS bayar_status, jumlah_diterima, bank_tujuan, no_referensi FROM pembayaran ";
+
+        // Satu tabel untuk seluruh hierarki: kolom metode menentukan subclass yang dibuat.
+        private static Pembayaran PetakanPembayaran(NpgsqlDataReader r)
+        {
+            int id = (int)r["bayar_id"];
+            decimal nominal = (decimal)r["bayar_nominal"];
+            DateTime tanggal = r.GetFieldValue<DateTime>(r.GetOrdinal("bayar_tanggal"));
+            var status = Enum.Parse<StatusPembayaran>((string)r["bayar_status"]);
+
+            return (string)r["bayar_metode"] switch
+            {
+                PembayaranTunai.NamaMetode => new PembayaranTunai(id, nominal, tanggal, status,
+                    r["jumlah_diterima"] as decimal? ?? nominal),
+                PembayaranTransfer.NamaMetode => new PembayaranTransfer(id, nominal, tanggal, status,
+                    r["bank_tujuan"] as string ?? "", r["no_referensi"] as string ?? ""),
+                var metode => throw new InvalidOperationException($"Metode pembayaran {metode} tidak dikenal.")
+            };
+        }
+
+        public Penyewaan? AmbilSewa(int id)
+        {
+            return databaseHelper.AmbilDaftar(SqlPilih + "WHERE s.id = @id", Petakan, ("@id", id)).FirstOrDefault();
+        }
+
+        public void UbahStatusPembayaran(Pembayaran pembayaran)
+        {
+            int jumlah = databaseHelper.Eksekusi(
+                "UPDATE pembayaran SET status = @status WHERE id = @id AND status <> 'Lunas'",
+                ("@status", pembayaran.Status.ToString()), ("@id", pembayaran.Id));
+            if (jumlah != 1)
+                throw new InvalidOperationException("Status pembayaran telah berubah. Muat ulang data.");
         }
 
         public List<Penyewa> AmbilPenyewa()
@@ -45,26 +83,28 @@ namespace projek_pbo.repository
             return databaseHelper.AmbilDaftar("SELECT * FROM alat WHERE status = 'Tersedia' AND kondisi <> 'PerluServis' ORDER BY kode", AlatRepository.Petakan);
         }
 
-        public List<RingkasanSewa> AmbilRiwayat(string cari)
+        public List<Penyewaan> AmbilRiwayat(string cari)
         {
             return databaseHelper.AmbilDaftar(
-                "SELECT q.*, COALESCE((SELECT SUM(nominal) FROM pembayaran b WHERE b.penyewaan_id = q.sewa_id AND b.status = 'Lunas'), 0) AS dibayar, " +
-                "COALESCE((SELECT string_agg(DISTINCT metode, ', ') FROM pembayaran b WHERE b.penyewaan_id = q.sewa_id AND b.status = 'Lunas'), '-') AS metode_bayar " +
-                "FROM (" + SqlPilih + "WHERE p.nama ILIKE @cari OR a.kode ILIKE @cari OR a.nama ILIKE @cari) q ORDER BY q.tanggal_mulai DESC, q.sewa_id DESC",
-                r => new RingkasanSewa(Petakan(r), (decimal)r["dibayar"], (string)r["metode_bayar"]),
+                SqlPilih +
+                "WHERE p.nama ILIKE @cari OR a.kode ILIKE @cari OR a.nama ILIKE @cari " +
+                "ORDER BY s.tanggal_mulai DESC, s.id DESC",
+                Petakan,
                 ("@cari", "%" + cari.Trim() + "%"));
         }
 
-        public int SimpanSewaDanPembayaran(Penyewaan sewa, Pembayaran bayar)
+        public int SimpanSewaDanPembayaran(Penyewaan sewa)
         {
+            Pembayaran bayar = sewa.Pembayaran
+                ?? throw new InvalidOperationException("Penyewaan belum memiliki pembayaran.");
             int id = 0;
             databaseHelper.JalankanTransaksi((conn, tx) =>
             {
                 // UPDATE bersyarat mengunci alat dan mencegah dua petugas menyewa alat yang sama.
                 using var kunci = databaseHelper.BuatCommand(conn, tx,
-                    "UPDATE alat SET status = 'Disewa' WHERE kode = @kode AND status = 'Tersedia' AND kondisi <> 'PerluServis' AND tarif_per_hari = @tarif " +
+                    "UPDATE alat SET status = @status WHERE kode = @kode AND status = 'Tersedia' AND kondisi <> 'PerluServis' AND tarif_per_hari = @tarif " +
                     "AND NOT EXISTS (SELECT 1 FROM penyewaan WHERE alat_kode = @kode AND status = 'Aktif')",
-                    ("@kode", sewa.Alat.Kode), ("@tarif", sewa.TarifPerHari));
+                    ("@status", sewa.Alat.Status.ToString()), ("@kode", sewa.Alat.Kode), ("@tarif", sewa.TarifPerHari));
                 if (kunci.ExecuteNonQuery() != 1)
                     throw new InvalidOperationException("Alat atau tarif telah berubah. Muat ulang data.");
 
@@ -79,17 +119,18 @@ namespace projek_pbo.repository
 
                 using var transaksi = databaseHelper.BuatCommand(conn, tx,
                     "INSERT INTO penyewaan (penyewa_id, alat_kode, tarif_per_hari, tanggal_mulai, tanggal_rencana_kembali, status) " +
-                    "VALUES (@penyewa, @kode, @tarif, @mulai, @kembali, 'Aktif') RETURNING id",
-                    ("@penyewa", idPenyewa), ("@kode", sewa.Alat.Kode), ("@tarif", sewa.TarifPerHari),
+                    "VALUES (@penyewa, @kode, @tarif, @mulai, @kembali, @status) RETURNING id",
+                    ("@status", sewa.Status.ToString()), ("@penyewa", idPenyewa), ("@kode", sewa.Alat.Kode), ("@tarif", sewa.TarifPerHari),
                     ("@mulai", DateOnly.FromDateTime(sewa.TanggalMulai)), ("@kembali", DateOnly.FromDateTime(sewa.TanggalRencanaKembali)));
                 id = (int)transaksi.ExecuteScalar()!;
 
                 using var pembayaran = databaseHelper.BuatCommand(conn, tx,
                     "INSERT INTO pembayaran (penyewaan_id, metode, nominal, tanggal, status, jumlah_diterima, bank_tujuan, no_referensi) " +
-                    "VALUES (@id, @metode, @nominal, @tanggal, 'Lunas', @diterima, NULLIF(@bank, ''), NULLIF(@ref, ''))",
+                    "VALUES (@id, @metode, @nominal, @tanggal, @status, @diterima, @bank, @ref)",
                     ("@id", id), ("@metode", bayar.Metode), ("@nominal", bayar.Nominal),
-                    ("@tanggal", DateOnly.FromDateTime(DateTime.Today)), ("@diterima", bayar.JumlahDiterima),
-                    ("@bank", bayar.Metode == "Transfer" ? bayar.BankTujuan : ""), ("@ref", bayar.Metode == "Transfer" ? bayar.NoReferensi : ""));
+                    ("@tanggal", DateOnly.FromDateTime(bayar.Tanggal)), ("@status", bayar.Status.ToString()),
+                    ("@diterima", (bayar as PembayaranTunai)?.JumlahDiterima),
+                    ("@bank", (bayar as PembayaranTransfer)?.BankTujuan), ("@ref", (bayar as PembayaranTransfer)?.NoReferensi));
                 pembayaran.ExecuteNonQuery();
             });
             return id;

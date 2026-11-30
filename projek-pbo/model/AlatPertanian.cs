@@ -52,6 +52,8 @@ namespace projek_pbo.model
         {
             if (Status != StatusAlat.Tersedia)
                 throw new InvalidOperationException($"Alat {Kode} tidak dapat disewa karena berstatus {Status}.");
+            if (Kondisi == KondisiAlat.PerluServis)
+                throw new InvalidOperationException($"Alat {Kode} tidak dapat disewa karena perlu servis.");
             Status = StatusAlat.Disewa;
         }
 
@@ -64,9 +66,10 @@ namespace projek_pbo.model
 
         public void TandaiRusak()
         {
-            if (Status != StatusAlat.Disewa)
-                throw new InvalidOperationException($"Alat {Kode} tidak sedang disewa.");
+            if (Status == StatusAlat.Rusak)
+                throw new InvalidOperationException($"Alat {Kode} sudah berstatus Rusak.");
             Status = StatusAlat.Rusak;
+            Kondisi = KondisiAlat.PerluServis;
         }
 
         public void Perbaiki()
@@ -74,6 +77,8 @@ namespace projek_pbo.model
             if (Status != StatusAlat.Rusak)
                 throw new InvalidOperationException($"Alat {Kode} tidak berstatus Rusak.");
             Status = StatusAlat.Tersedia;
+            if (Kondisi == KondisiAlat.PerluServis)
+                Kondisi = KondisiAlat.Cukup;
         }
 
         public abstract string Spesifikasi();

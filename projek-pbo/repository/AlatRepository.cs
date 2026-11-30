@@ -75,7 +75,7 @@ namespace projek_pbo.repository
         {
             int jumlah = databaseHelper.Eksekusi(
                 "UPDATE alat SET nama = @nama, jenis = @jenis, merek = @merek, deskripsi = @deskripsi, " +
-                "tahun_keluaran = @tahun, kondisi = @kondisi, tarif_per_hari = @tarif, status = CASE WHEN status = 'Disewa' THEN status WHEN @kondisi = 'PerluServis' THEN 'Rusak' ELSE 'Tersedia' END, " +
+                "tahun_keluaran = @tahun, kondisi = @kondisi, tarif_per_hari = @tarif, status = @status, " +
                 "tenaga_hp = @tenaga, kapasitas_tangki = @tangki, jenis_traktor = @jenisTraktor, " +
                 "debit_liter_per_menit = @debit, berat_kg = @berat, bahan_bakar = @bahanBakar, " +
                 "diameter_pipa_inci = @pipa WHERE kode = @kode AND status <> 'Disewa'",
